@@ -1,0 +1,13 @@
+{
+  "id": "org.tunelab.plugin.itunes",
+  "name": "iTunes",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "author": "Tunelab",
+  "description": "用 Apple iTunes Search 公开接口按歌名检索，取回标题、歌手、专辑、年份与高清封面",
+  "apiVersion": 1,
+  "entry": "source.js",
+  "icon": "",
+  "capabilities": ["searchSongs", "searchCovers"],
+  "updateUrl": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/catalog.json"
+}

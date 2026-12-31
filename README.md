@@ -1,73 +1,71 @@
-# 音笺 · 插件库（Tunelab MusicTag Plugins）
+# 音笺 · 插件库
 
-音笺的**插件仓库**。主程序本体的开源版本不带任何音乐平台接口；需要在线补全标签、封面、歌词的，都通过插件按需安装。
+[音笺](https://github.com/SMGDHHYF/Tunelab-MusicTag) 的**插件仓库**。主程序本体不含任何音乐平台接口；需要在线补标签、歌词、封面的，装插件。
 
-> **现状：规范草案阶段（Draft v1）。** 主程序的插件运行时仍在规划中，本仓库先把 `manifest.json` 契约、宿主 API 和示例插件定下来，供讨论与提前开发。运行时的实际行为以主程序发布时的实现为准。
+兼容版 [Tunelab-MusicTag-Legacy](https://github.com/SMGDHHYF/Tunelab-MusicTag-Legacy) 用同一套插件（同一套代码，界面不同）。
 
-## 为什么用插件
+## 怎么用
 
-- **本体干净**：`Tunelab-MusicTag` 仓库里没有一行第三方平台接口代码，被追责的风险不落在作者身上。
-- **按需扩展**：想要联网补标签就装一个源；不联网的用户装完即用，权限里连 `INTERNET` 都没有。
-- **不用发版**：新增一个歌源不需要主程序更新。
+1. 打开音笺 → 设置 → **插件**。
+2. 点「在线订阅（catalog.json 链接）」，粘贴：
 
-## 仓库结构
+```text
+https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/catalog.json
+```
+
+它会读这个 JSON 并装上里面列出的插件。也可以从 [Releases](https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest) 下单个 ZIP，用「导入 ZIP 插件包」装。
+
+3. 回到标签编辑器，点右上角搜索图标 → 选插件 → 搜「歌名 歌手」→ 在结果上选「套用标签 / 取歌词 / 取封面」。
+
+## 可用的插件
+
+| 插件 | 标签 | 歌词 | 封面 | 数据来源 |
+|---|---|---|---|---|
+| MusicBrainz | ✓ | — | ✓ | [MusicBrainz](https://musicbrainz.org) + [Cover Art Archive](https://coverartarchive.org)（CC0 等开放许可） |
+| LRCLIB | ✓ | ✓ | — | [LRCLIB](https://lrclib.net)（公开歌词库，免 key） |
+| iTunes | ✓ | — | ✓ | [Apple iTunes Search API](https://itunes.apple.com/search)（公开、免 key，封面可取 600px） |
+
+三个源都是公开、允许第三方查询的接口，不需要登录、不需要破解加密参数。
+
+MusicBrainz 有全局限流（同一时刻全球共用一个配额），高峰期会返回 503，这时换 LRCLIB 或 iTunes 即可。
+
+## 目录结构
 
 ```
 Tunelab-MusicTag-Plugins/
-├── docs/
-│   └── plugin-spec.md          插件规范草案：manifest 字段、宿主 API、返回值约定
-├── samples/
-│   ├── README.md               示例说明
-│   └── musicbrainz/            MusicBrainz 示例源（开放数据库，可合法使用）
-│       ├── manifest.json
-│       └── index.js
-├── sources/                    社区提交的插件源（当前为空，欢迎 PR）
-└── LICENSE                     GPL-3.0
+├── catalog.json               订阅索引（音笺的「在线订阅」读它）
+├── docs/plugin-spec.md        插件规范 v1：manifest 字段、三个能力、Platform API
+├── plugins/
+│   ├── musicbrainz/           manifest.json + source.js
+│   ├── lrclib/
+│   └── itunes/
+├── tools/package.sh           把每个插件打成 zip
+└── LICENSE                    GPL-3.0
 ```
 
-## 一个插件最少包含什么
+## 自己写一个
 
-```
-my-plugin/
-├── manifest.json     元信息 + 声明能力 + 配置项
-└── index.js          入口脚本，导出 search / lyric / cover 等能力
-```
+复制 `plugins/musicbrainz/` 改成你的源，然后读 [docs/plugin-spec.md](docs/plugin-spec.md)：
 
-`manifest.json` 最小示例：
+- 清单声明 `capabilities`，脚本里实现 `searchSongs` / `getLyrics` / `searchCovers`；
+- 网络只能走 `Platform.http.getJson` 这类同步接口，且只允许 HTTPS；
+- 拿不到就 `return []` 或 `null`，别抛异常；
+- 整次调用有 30 秒硬超时。
 
-```json
-{
-  "id": "org.example.source",
-  "name": "示例源",
-  "version": "1.0.0",
-  "apiVersion": 1,
-  "capabilities": ["search"],
-  "permissions": ["http"]
-}
-```
+写完放到 `plugins/<你的 id>/`，提 PR 并在下面这张表里加一行。
 
-完整字段、返回值结构与错误约定见 [docs/plugin-spec.md](docs/plugin-spec.md)。
+## 不接受什么
 
-## 示例源
+抓取需要登录的私有接口、逆向加密参数、提供音频下载或绕过版权保护的歌词源、内置破解或去水印能力。这类 PR 会直接关闭。
 
-`samples/musicbrainz` 用 **MusicBrainz** 的开放 API 演示完整流程：按「歌名 + 歌手」检索候选、返回标题 / 歌手 / 专辑 / 年份 / 时长 / 封面链接。MusicBrainz 数据以 CC0 等开放许可发布，允许第三方查询，但要求请求带上可识别的 User-Agent 并遵守 1 次/秒的频率限制，示例里都做了处理。
+## 免责声明
 
-它同时也是规范的可执行参考：宿主真正实现时，照这份示例跑通即可。
-
-## 贡献一个新源
-
-1. Fork 本仓库，在 `sources/<你的源 id>/` 下新建 `manifest.json` 与 `index.js`。
-2. 只用公开、允许第三方调用的接口；需要鉴权的请把密钥放进插件配置项，**不要在脚本里硬编码任何 API Key 或 Cookie**。
-3. 在 `sources/README.md` 里加一行：源名称、能力、数据来源、许可证。
-4. 提交 PR，说明接口来源与授权依据。
-
-**不接受**以下插件：抓取需要登录的私有接口、逆向加密参数、绕过版权保护的歌词/音频下载、内置破解或去水印能力。
+插件只在你本机运行，由你手动触发，调用第三方公开接口获取元数据/歌词/封面，不存储、不分发音频，不提供播放与下载服务。内容版权归原平台与权利人所有，使用风险自行承担。
 
 ## 许可证
 
-插件库本体与随附示例以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。第三方数据源（如 MusicBrainz）的内容仍遵循其各自许可证。
+本仓库与随附插件示例以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。第三方数据源内容遵循其各自许可证。
 
 ## 反馈
 
-- 规范讨论、插件提交：直接开 Issue / PR。
-- QQ 群：1138480041
+Issue / PR 直接开；QQ 群 1138480041。

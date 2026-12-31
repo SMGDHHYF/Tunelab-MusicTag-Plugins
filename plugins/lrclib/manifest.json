@@ -1,0 +1,13 @@
+{
+  "id": "org.tunelab.plugin.lrclib",
+  "name": "LRCLIB",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "author": "Tunelab",
+  "description": "从 LRCLIB 公开歌词库按歌名与歌手检索，取回 LRC 歌词（含时间轴）",
+  "apiVersion": 1,
+  "entry": "source.js",
+  "icon": "",
+  "capabilities": ["searchSongs", "getLyrics"],
+  "updateUrl": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/catalog.json"
+}

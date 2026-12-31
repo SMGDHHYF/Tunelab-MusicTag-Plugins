@@ -1,0 +1,43 @@
+{
+  "name": "音笺插件库",
+  "apiVersion": 1,
+  "updated": "2026-12-31",
+  "plugins": [
+    {
+      "id": "org.tunelab.plugin.musicbrainz",
+      "name": "MusicBrainz",
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "description": "开放元数据库，按歌名与歌手检索标签信息，并从 Cover Art Archive 取封面",
+      "capabilities": [
+        "searchSongs",
+        "searchCovers"
+      ],
+      "zip": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/musicbrainz.zip"
+    },
+    {
+      "id": "org.tunelab.plugin.lrclib",
+      "name": "LRCLIB",
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "description": "公开歌词库，按歌名与歌手取回带时间轴的 LRC 歌词",
+      "capabilities": [
+        "searchSongs",
+        "getLyrics"
+      ],
+      "zip": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/lrclib.zip"
+    },
+    {
+      "id": "org.tunelab.plugin.itunes",
+      "name": "iTunes",
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "description": "Apple iTunes Search 公开接口，按歌名取回标题、歌手、专辑、年份与 600px 高清封面",
+      "capabilities": [
+        "searchSongs",
+        "searchCovers"
+      ],
+      "zip": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/itunes.zip"
+    }
+  ]
+}

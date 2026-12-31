@@ -1,0 +1,16 @@
+{
+  "id": "org.tunelab.plugin.musicbrainz",
+  "name": "MusicBrainz",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "author": "Tunelab",
+  "description": "用 MusicBrainz 开放数据库按歌名与歌手检索，返回标题、歌手、专辑、年份与发行日期",
+  "apiVersion": 1,
+  "entry": "source.js",
+  "icon": "",
+  "capabilities": [
+    "searchSongs",
+    "searchCovers"
+  ],
+  "updateUrl": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/catalog.json"
+}

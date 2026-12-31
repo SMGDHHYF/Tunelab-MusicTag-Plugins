@@ -1,19 +1,16 @@
-# 音笺插件规范（草案 v1）
+# 音笺插件规范 v1
 
-> 状态：**Draft**。字段与 API 可能在主程序实现插件运行时之前调整，破坏性变更会在本文件顶部记录，并按 `apiVersion` 递增。
+插件是一个目录，里面放清单和入口脚本。音笺用 **QuickJS** 执行脚本，脚本是**同步**的：调一次函数，直接返回结果。
 
-## 1. 目录与入口
-
-一个插件是一个目录，至少包含两个文件：
+## 1. 目录结构
 
 ```
 <plugin-id>/
-├── manifest.json    必需，元信息与能力声明
-├── index.js         必需，入口脚本
-└── assets/          可选，图标、词典等静态资源
+├── manifest.json     必需
+├── source.js         必需（入口，文件名由 manifest.entry 指定）
+├── lib/              可选（公共脚本，按文件名排序先执行，见 includeDirs）
+└── icon.png          可选（当前版本界面用首字母占位，保留此约定）
 ```
-
-主程序把整个目录拷进应用的插件目录后加载 `index.js`。脚本运行在沙箱里（`quickjs` 或同等嵌入式 JS 引擎），**没有**文件系统、`eval`、`require`、原生 `fetch`；所有能力必须通过下文 `ctx` 对象申请。
 
 ## 2. manifest.json
 
@@ -21,155 +18,162 @@
 {
   "id": "org.example.source",
   "name": "示例源",
-  "version": "1.2.0",
-  "apiVersion": 1,
-  "description": "一句话说明这个源提供什么。",
+  "versionCode": 1,
+  "versionName": "1.0.0",
   "author": "你的名字",
-  "homepage": "https://example.org",
-  "capabilities": ["search", "lyric", "cover"],
-  "permissions": ["http"],
-  "settings": [
-    {
-      "key": "token",
-      "label": "访问令牌",
-      "type": "password",
-      "required": false,
-      "description": "可留空，留空时只用公开接口。"
-    },
-    {
-      "key": "region",
-      "label": "地区",
-      "type": "select",
-      "default": "cn",
-      "options": [
-        { "label": "中国大陆", "value": "cn" },
-        { "label": "其他", "value": "intl" }
-      ]
-    }
-  ]
+  "description": "一句话说明这个源给什么",
+  "apiVersion": 1,
+  "entry": "source.js",
+  "includeDirs": ["lib"],
+  "capabilities": ["searchSongs", "getLyrics", "searchCovers"],
+  "updateUrl": "https://…/catalog.json"
 }
 ```
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| `id` | 是 | 反向域名式唯一标识，只能含小写字母、数字、点、连字符 |
-| `name` | 是 | 显示名，建议 ≤ 12 字 |
-| `version` | 是 | 插件自身版本，语义化版本 |
-| `apiVersion` | 是 | 依赖的宿主 API 版本，当前为 `1` |
-| `description` | 是 | 一句话描述 |
-| `capabilities` | 是 | 至少一项：`search` / `lyric` / `cover` / `translate` |
-| `permissions` | 是 | 目前只有 `http`；不申请就无法发起任何请求 |
-| `settings` | 否 | 配置项，主程序据此渲染设置界面 |
+| `id` | 是 | 反向域名式唯一标识，含 `/` 或 `..` 会被拒绝安装 |
+| `name` | 是 | 显示名 |
+| `versionCode` | 否 | 整数，用于比较新旧，默认 1 |
+| `versionName` | 否 | 给人看的版本号 |
+| `description` | 否 | 支持 `@key` 从 i18n 资源取（见 §6） |
+| `apiVersion` | 否 | 依赖的宿主 API 版本，当前 1 |
+| `entry` | 否 | 入口脚本，默认 `source.js` |
+| `includeDirs` | 否 | 公共脚本目录，里面的 `.js` 按文件名升序先执行 |
+| `capabilities` | 是 | `searchSongs` / `getLyrics` / `searchCovers` 的子集 |
+| `updateUrl` | 否 | 订阅地址，便于后续做更新提示 |
 
-`settings.type` 支持 `string` / `password` / `number` / `boolean` / `select`。
+## 3. 入口函数
 
-## 3. 入口脚本
+只有 `capabilities` 里声明过的函数会被调用。全部同步，返回普通 JS 值。
 
-`index.js` 通过挂载到全局对象导出能力，**不使用** ES Module 语法（沙箱不加载模块系统）：
-
-```js
-globalThis.plugin = {
-  async search(ctx, query) { /* ... */ },
-  async lyric(ctx, song) { /* ... */ },
-  async cover(ctx, song) { /* ... */ }
-};
-```
-
-只有 `manifest.capabilities` 里声明过的方法会被调用。
-
-### 3.1 `search(ctx, query)`
+### searchSongs(request) → 数组
 
 ```js
-query = {
-  keyword: "夜曲",      // 用户输入或当前歌曲的「标题 歌手」
-  title: "夜曲",        // 可选：已知标题
-  artist: "周杰伦",     // 可选：已知歌手
-  album: "",            // 可选
-  durationMs: 227000,   // 可选：本地文件时长，用于剔除明显不匹配的结果
-  limit: 20
-}
-```
-
-返回 `Promise<Song[]>`，按匹配度从高到低：
-
-```js
-[{
+request = {
+  keyword: "夜曲 周杰伦",   // 搜索框内容或「标题 + 歌手」
   title: "夜曲",
   artist: "周杰伦",
   album: "十一月的萧邦",
-  albumArtist: "",      // 可选
-  year: "2005",         // 可选，字符串
-  track: "1",           // 可选
-  durationMs: 227000,   // 可选
-  coverUrl: "https://…",// 可选，宿主会自行下载并转成 JPEG
-  sourceId: "abc123",   // 源内唯一 ID，后续 lyric/cover 用它回查
-  score: 0.92           // 可选，0~1，缺省时宿主按标题/歌手相似度自算
-}]
-```
-
-### 3.2 `lyric(ctx, song)`
-
-入参是 `search` 返回的某个 `Song`（含 `sourceId`）。返回：
-
-```js
-{
-  lrc: "[00:12.34]第一句\n[00:18.02]第二句",
-  // 可选：逐字/逐行时间，宿主优先使用结构化的这份
-  lines: [
-    { timeMs: 12340, text: "第一句", words: [{ timeMs: 12340, text: "第" }, /* … */] }
-  ],
-  translation: "",     // 可选：译文 LRC
-  transliteration: ""  // 可选：音译 LRC
+  page: 1,
+  pageSize: 20,
+  config: { … }              // 用户在插件设置里填的值（当前版本暂未开放配置界面）
 }
 ```
 
-没有歌词时返回 `null`，不要抛异常。
-
-### 3.3 `cover(ctx, song)`
-
-返回封面图片 URL（字符串）或 `{ url }`。宿主负责下载、校验大小（默认上限 2 MB）、缩放到 800px 并转 JPEG。
-
-### 3.4 `translate`（可选能力）
-
-返回 `{ lrc: "译文 LRC" }`，用于把已有歌词翻译成另一种语言。
-
-## 4. 宿主对象 `ctx`
+返回：
 
 ```js
-ctx.http.get(url, { headers, timeoutMs })    // → { status, headers, body }  body 为字符串
-ctx.http.post(url, { headers, body, timeoutMs })
-ctx.http.bytes(url, { headers })             // → ArrayBuffer（封面等二进制）
-ctx.settings.get("token")                    // 读取用户在设置里填的值
-ctx.log("debug message")                     // 写入应用内插件日志（仅调试可见）
-ctx.pluginDir                                // 只读，插件自身目录路径（不含写权限）
+[{
+  id: "源内唯一 ID",        // 后续 getLyrics / searchCovers 用它回查
+  title: "夜曲",
+  artist: "周杰伦",
+  album: "十一月的萧邦",
+  date: "2005-11-01",       // 音笺只取前 4 位作为年份
+  duration: 227000,         // 毫秒
+  picUrl: "https://…",      // 可选，封面直链
+  fields: { title, artist, album, date, track_number },  // 可选，优先于顶层字段
+  internal: { … }           // 可选，任意自有数据
+}]
+```
+
+`title` 为空的条目会被丢弃。
+
+### getLyrics(request) → 对象或字符串
+
+```js
+{ lrc: "[00:12.34]第一句\n[00:18.02]第二句", translation: "可选译文 LRC" }
+```
+
+也接受 `{ lyrics: "…" }`、`{ lyric: "…" }`，或直接返回一行 LRC 文本。没有歌词返回 `null`。
+
+### searchCovers(request) → 数组或字符串
+
+```js
+["https://…/cover.jpg"]        // 音笺取第一张，自己下载、转码、写入
+```
+
+也接受 `{ url: "…" }`、`{ picUrl: "…" }`、`{ covers: [...] }`。
+
+## 4. 宿主 API：`Platform`
+
+```js
+// 网络（只允许 HTTPS）
+Platform.http.getText(url, { headers: {…} })       // → 响应文本
+Platform.http.getJson(url, { headers: {…} })       // → 解析后的对象，失败返回 null
+Platform.http.postText(url, body, { headers: {…} })
+Platform.http.postJson(url, obj, { headers: {…} })
+Platform.http.getBytesBase64(url, { headers: {…} })// → base64 字符串
+
+// 缓存（键值都存本机，超 120KB 的值会被丢弃）
+Platform.cache.get(key)         // → 字符串或 null
+Platform.cache.set(key, value)
+Platform.cache.remove(key)
+Platform.cache.clear()
+
+// 摘要与编码
+Platform.crypto.md5(text)
+Platform.base64.encodeText(text) / decodeText(text)
+
+// 日志（写入 logcat，tag = TunelabPlugin/<插件 id>）
+Platform.log.debug(tag, msg) / info / warn / error
+
+// 应用信息
+Platform.app.info()        // → { name, versionName }
+Platform.app.userAgent()   // → "TunelabMusicTag/x.y ( 仓库地址 )"
+Platform.runtime.info()    // → { apiVersion: 1, engine: "quickjs" }
 ```
 
 约束：
 
-- 单次请求超时默认 8 秒，总调用时长上限 30 秒，超时视为失败。
-- 宿主会限制并发（默认 2）与单插件每分钟请求数（默认 60），脚本应自行遵守上游服务条款。
-- 只能访问 HTTPS；HTTP 会被拒绝。
-- 不允许设置 `Cookie`、`Authorization` 之外的敏感头由宿主注入；插件不得读取设备信息。
+- 单次 HTTP 连接超时 8 秒、读超时 15 秒；整次插件调用硬超时 **30 秒**，超时视为失败。
+- 只允许 `https://`，HTTP 会被拒绝（抛异常）。
+- 无法访问文件系统、无法 `require`、无法创建线程或定时器。
+- 每次调用都是全新的 JS 上下文，不要指望全局变量跨调用保持——需要缓存请用 `Platform.cache`。
 
 ## 5. 错误处理
 
-- 网络失败、解析失败一律 `return null` 或抛 `Error`，宿主会展示「该源暂时不可用」并继续尝试下一个源。
-- 单个插件抛异常不影响其他插件与主流程。
-- 建议在 `catch` 中调用 `ctx.log()` 记录原因，便于用户排查。
+网络或解析失败时，建议 `return []` 或 `return null`，并 `Platform.log.warn` 记一句原因。抛出未捕获异常会让本次调用失败，界面提示「搜索失败」，不影响其他插件。
 
-## 6. 版本兼容
+## 6. i18n（可选）
 
-- `apiVersion` 不匹配时宿主拒绝加载并提示用户升级插件。
-- 新增可选字段不视为破坏性变更；删除字段或改变语义必须递增 `apiVersion`。
+```json
+"i18n": { "defaultLocale": "en", "resources": { "zh-Hans": "locales/zh-Hans.json", "en": "locales/en.json" } }
+```
 
-## 7. 安全边界（硬性）
+清单里以 `@` 开头的文案（如 `"description": "@plugin.description"`）会按 `zh-Hans → zh-CN → en` 的顺序从对应 JSON 里取。当前版本只用于 `description`。
 
-- 插件脚本**不得**访问文件系统、通讯录、已安装应用列表、剪贴板。
-- 不得在脚本里硬编码长期有效的密钥；需要鉴权的源请用 `settings` 让用户自填。
-- 不得实现绕过 DRM、抓取私有接口、批量下载受版权保护音频的能力。
+## 7. 打包与分发
 
-## 8. 变更记录
+一个插件打成一个 zip（`plugins/<id>/` 里的内容放在 zip 根部）：
+
+```bash
+cd plugins/musicbrainz && zip -r ../../musicbrainz.zip . -x '.*'
+```
+
+订阅用 `catalog.json`：
+
+```json
+{
+  "name": "音笺插件库",
+  "apiVersion": 1,
+  "plugins": [
+    { "id": "…", "name": "…", "versionCode": 1, "versionName": "1.0.0",
+      "capabilities": ["searchSongs"], "zip": "https://…/musicbrainz.zip" }
+  ]
+}
+```
+
+音笺的「在线订阅」会下载这个 JSON 并逐个安装 `zip` 指向的插件。
+
+## 8. 安全边界（硬性）
+
+- 不得抓取需要登录的私有接口、不得逆向加密参数、不得提供音频下载或绕过版权保护的能力。
+- 不得在脚本里硬编码长期有效的密钥；需要鉴权的源请让用户在插件设置里自填（配置界面在后续版本开放）。
+- 插件在本机运行，请求由用户手动触发；请遵守上游服务的使用条款与频率限制。
+
+## 9. 变更记录
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-31 | Draft v1 | 首版草案：manifest、search/lyric/cover/translate、ctx 契约、安全边界 |
+| 2026-12-31 | v1 | 首版：manifest 字段、三个能力、Platform API、30 秒超时、订阅打包 |
