@@ -21,6 +21,7 @@ Tunelab-MusicTag-Plugins/
 │   └── musicbrainz/            MusicBrainz 示例源（开放数据库，可合法使用）
 │       ├── manifest.json
 │       └── index.js
+├── sources/                    社区提交的插件源（当前为空，欢迎 PR）
 └── LICENSE                     GPL-3.0
 ```
 
