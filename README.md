@@ -24,8 +24,12 @@ https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/ca
 | MusicBrainz | ✓ | — | ✓ | [MusicBrainz](https://musicbrainz.org) + [Cover Art Archive](https://coverartarchive.org)（CC0 等开放许可） |
 | LRCLIB | ✓ | ✓ | — | [LRCLIB](https://lrclib.net)（公开歌词库，免 key） |
 | iTunes | ✓ | — | ✓ | [Apple iTunes Search API](https://itunes.apple.com/search)（公开、免 key，封面可取 600px） |
+| 网易云音乐 | ✓ | ✓ | ✓ | `music.163.com/api/search/get`、`/api/song/lyric`（未登录的网页接口，机房 IP 易被风控 -462） |
+| QQ 音乐 | ✓ | ✓ | ✓ | `u.y.qq.com/cgi-bin/musicu.fcg`（搜索需 Referer；歌词返回 base64） |
+| 酷狗音乐 | ✓ | ✓ | ✓ | `songsearch.kugou.com` + `krcs.kugou.com` + `lyrics.kugou.com` |
+| 酷我音乐 | ✓ | — | — | `search.kuwo.cn/r.s`（只提供标签；歌词接口对机房 IP 返回 illegal） |
 
-三个源都是公开、允许第三方查询的接口，不需要登录、不需要破解加密参数。
+前三个（MusicBrainz / LRCLIB / iTunes）是公开、允许第三方查询的接口。后四个是国内音乐平台的**非官方**网页接口：不需要登录，但会变、也可能对机房 IP 风控，属于"能改善体验、但别指望永久稳定"的部分——某个源报错时换一个即可。
 
 MusicBrainz 有全局限流（同一时刻全球共用一个配额），高峰期会返回 503，这时换 LRCLIB 或 iTunes 即可。
 
@@ -38,7 +42,11 @@ Tunelab-MusicTag-Plugins/
 ├── plugins/
 │   ├── musicbrainz/           manifest.json + source.js
 │   ├── lrclib/
-│   └── itunes/
+│   ├── itunes/
+│   ├── netease/               网易云音乐
+│   ├── qq/                    QQ 音乐
+│   ├── kugou/                 酷狗音乐
+│   └── kuwo/                  酷我音乐
 ├── tools/package.sh           把每个插件打成 zip
 └── LICENSE                    GPL-3.0
 ```

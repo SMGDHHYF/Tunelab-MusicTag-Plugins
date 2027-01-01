@@ -1,0 +1,13 @@
+{
+  "id": "org.tunelab.plugin.kugou",
+  "name": "酷狗音乐",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "author": "Tunelab",
+  "description": "酷狗音乐公开检索接口：按歌名与歌手查标签与 480px 封面，并用完整歌曲哈希取 LRC 歌词",
+  "apiVersion": 1,
+  "entry": "source.js",
+  "icon": "",
+  "capabilities": ["searchSongs", "getLyrics", "searchCovers"],
+  "updateUrl": "https://github.com/SMGDHHYF/Tunelab-MusicTag-Plugins/releases/latest/download/catalog.json"
+}
