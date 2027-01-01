@@ -1,8 +1,9 @@
 /**
  * QQ 音乐源（音笺插件）
  *
- * 走网页 / 移动端共用的 musicu 接口：搜索 + 歌词各一个 module，未登录、不下载音频。
- * 该接口要求带 Referer（缺了会返回 code 2001 空结果），插件已固定带上。
+ * 主路走 musicu 接口（搜索 + 歌词各一个 module），未登录、不下载音频。
+ * musicu 偶尔会对某些网络回 2001 / 空列表，此时自动退到老的 soso 搜索接口，
+ * 两条都失败才报错——目的是别让用户看到「2001」这种没头没脑的提示。
  */
 
 var API = "https://u.y.qq.com/cgi-bin/musicu.fcg";
@@ -83,6 +84,42 @@ function normLrc(lrc) {
   return String(lrc || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
 }
 
+
+/** 备用：老的 soso 搜索接口，musicu 拒绝（2001 / 空列表）时兜底。 */
+function sosoSearch(kw, limit, page) {
+  var url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&new_json=1"
+    + "&w=" + encodeURIComponent(kw)
+    + "&n=" + limit + "&p=" + page + "&cr=1&t=0";
+  var resp = Platform.http.getJson(url, { headers: headers() });
+  var list = (resp && resp.data && resp.data.song && resp.data.song.list) || [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    var singers = [];
+    var arr = it.singer || [];
+    for (var k = 0; k < arr.length; k++) if (arr[k] && arr[k].name) singers.push(String(arr[k].name));
+    var album = it.album || {};
+    var albumMid = String(album.mid || it.albummid || "");
+    var pic = albumMid ? IMG + albumMid + ".jpg" : "";
+    out.push({
+      id: String(it.mid || it.songmid || ""),
+      title: String(it.name || it.songname || ""),
+      artist: singers.join(" / "),
+      album: String(album.name || it.albumname || ""),
+      date: "",
+      duration: Number(it.interval || 0) * 1000,
+      picUrl: pic,
+      fields: {
+        title: String(it.name || it.songname || ""),
+        artist: singers.join(" / "),
+        album: String(album.name || it.albumname || "")
+      },
+      internal: { albumMid: albumMid, pic: pic }
+    });
+  }
+  return out;
+}
+
 function searchSongs(request) {
   try {
     var kw = words(request);
@@ -102,17 +139,29 @@ function searchSongs(request) {
         }
       }
     });
-    if (!resp || Number(resp.code) !== 0) throw new Error("QQ 音乐返回 code=" + (resp && resp.code));
-    var r0 = resp.req_0 || {};
-    if (Number(r0.code) === 2001) throw new Error("QQ 音乐拒绝了这次检索（2001），稍后再试");
-    var body = (r0.data && r0.data.body) || {};
-    var list = body.item_song || [];
-    if (!list.length && body.song && body.song.list) list = body.song.list;
-
     var out = [];
-    for (var i = 0; i < list.length; i++) {
-      var s = mapSong(list[i]);
-      if (s.id && s.title) out.push(s);
+    var r0 = (resp && resp.req_0) || {};
+    var refused = !resp || Number(resp.code) !== 0 || Number(r0.code) === 2001;
+    if (!refused) {
+      var body = (r0.data && r0.data.body) || {};
+      var list = body.item_song || [];
+      if (!list.length && body.song && body.song.list) list = body.song.list;
+      for (var i = 0; i < list.length; i++) {
+        var s = mapSong(list[i]);
+        if (s.id && s.title) out.push(s);
+      }
+    }
+
+    // musicu 被拒或没结果 → 退到 soso，再不行才走空
+    if (!out.length) {
+      try {
+        out = sosoSearch(kw, limit, Number((request && request.page) || 1));
+      } catch (e2) {
+        Platform.log.warn("qq", "soso fallback failed: " + String(e2));
+      }
+    }
+    if (!out.length && refused) {
+      throw new Error("QQ 音乐这次没有返回结果（可能被限流），过一会儿再试，或先切到酷狗 / 酷我");
     }
     return rank(out, request);
   } catch (e) {
