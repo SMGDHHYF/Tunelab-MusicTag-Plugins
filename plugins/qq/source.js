@@ -126,7 +126,9 @@ function searchSongs(request) {
     if (!kw) return [];
     var limit = Math.max(1, Math.min(Number((request && request.pageSize) || 20), 30));
 
-    var resp = call({
+    var resp = null;
+    try {
+      resp = call({
       "req_0": {
         "module": "music.search.SearchCgiService",
         "method": "DoSearchForQQMusicMobile",
@@ -138,7 +140,12 @@ function searchSongs(request) {
           "grp": 1
         }
       }
-    });
+      });
+    } catch (e0) {
+      // 服务端 500 / 超时都不该直接把错误抛给用户，交给下面的 soso 兜底
+      Platform.log.warn("qq", "musicu failed: " + String(e0));
+      resp = null;
+    }
     var out = [];
     var r0 = (resp && resp.req_0) || {};
     var refused = !resp || Number(resp.code) !== 0 || Number(r0.code) === 2001;
@@ -161,7 +168,7 @@ function searchSongs(request) {
       }
     }
     if (!out.length && refused) {
-      throw new Error("QQ 音乐这次没有返回结果（可能被限流），过一会儿再试，或先切到酷狗 / 酷我");
+      throw new Error("QQ 音乐这次没返回结果（服务端 500 / 限流），过一会儿再试，或先切到酷狗 / 酷我");
     }
     return rank(out, request);
   } catch (e) {
